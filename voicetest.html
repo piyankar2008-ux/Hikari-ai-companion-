@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hikari — Interactive 3D AI Companion</title>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.min.js"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-dark: #090c14;
+      --card-bg: #121726;
+      --card-border: rgba(148, 163, 184, 0.16);
+      --accent: #38bdf8;
+      --pink: #f472b6;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #151c32 0%, var(--bg-dark) 62%);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 48px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 820px;
+    }
+
+    .hero {
+      text-align: center;
+      padding: 18px 0 22px;
+    }
+
+    .badge-pill {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.7rem, 5vw, 2.35rem);
+      background: linear-gradient(135deg, #f8fafc 20%, #f472b6 65%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero p {
+      margin: 0 auto;
+      max-width: 540px;
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #0d111d;
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 5px;
+      margin: 18px 0 22px;
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 10px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.18);
+      color: var(--accent);
+    }
+
+    .tab-pane {
+      display: none;
+    }
+
+    .tab-pane.active {
+      display: block;
+    }
+
+    .model-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .model-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+
+    .model-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .saved-vrm-card {
+      border-color: rgba(244, 114, 182, 0.5);
+      background: linear-gradient(145deg, rgba(244, 114, 182, 0.1), var(--card-bg));
+      margin-top: 14px;
+    }
+
+    .saved-vrm-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .avatar-box {
+      position: relative;
+      height: 156px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.6rem;
+      margin-bottom: 12px;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(244, 114, 182, 0.16), rgba(56, 189, 248, 0.16));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .avatar-box.mini {
+      width: 74px;
+      height: 74px;
+      flex-shrink: 0;
+      margin-bottom: 0;
+      font-size: 1.9rem;
+    }
+
+    .avatar-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 18%;
+      display: block;
+    }
+
+    .model-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+
+    .model-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      color: var(--pink);
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .model-desc {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin: 0 0 14px;
+      flex: 1;
+    }
+
+    .btn-launch {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      color: #08101e;
+    }
+
+    .btn-launch.pink {
+      background: linear-gradient(135deg, #f472b6, #a855f7);
+      color: #fff;
+    }
+
+    .btn-launch.secondary {
+      background: #1e263d;
+      color: var(--text-main);
+      border: 1px solid var(--card-border);
+    }
+
+    .info-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px;
+      line-height: 1.6;
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+
+    .info-card h2 {
+      margin: 0 0 12px;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+
+    .info-card h3 {
+      margin: 16px 0 6px;
+      font-size: 0.96rem;
+      color: #f8fafc;
+    }
+
+    .step-list {
+      margin: 0;
+      padding-left: 20px;
+    }
+
+    .step-list li {
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="badge-pill">3D VRM • Real-Time Voice & Lip-Sync</div>
+      <h1>Hikari AI Companion</h1>
+      <p>Choose a preloaded 3D character or load your own <code>.vrm</code> avatar to start talking with live expressions, anime voice synthesis, and local memory.</p>
+    </header>
+
+    <!-- Navigation Bar -->
+    <nav class="nav-tabs" role="tablist">
+      <button type="button" class="nav-tab active" data-pane="pane-models">✨ Choose Avatar</button>
+      <button type="button" class="nav-tab" data-pane="pane-guide">📖 How to Use</button>
+      <button type="button" class="nav-tab" data-pane="pane-policy">🛡️ Policy & Terms</button>
+    </nav>
+
+    <!-- PANE 1: PRELOADED & CUSTOM VRM MODELS -->
+    <section id="pane-models" class="tab-pane active">
+      <div class="model-grid" id="model-grid"></div>
+
+      <!-- Existing Saved .VRM Option (Appears right before Choose File whenever VRMStorage has a saved file) -->
+      <div id="saved-vrm-card" class="model-card saved-vrm-card hidden">
+        <div class="saved-vrm-row">
+          <div class="avatar-box mini" id="saved-vrm-thumb">💾</div>
+          <div>
+            <span class="model-tag" style="margin-bottom:3px;">Existing Selected Model (Saved in DB)</span>
+            <h3 class="model-title" id="saved-vrm-name">Saved Avatar.vrm</h3>
+            <p class="model-desc" style="margin:0;">Resume immediately with the custom <code>.vrm</code> model saved in your browser.</p>
+          </div>
+        </div>
+        <button type="button" id="btn-use-saved-vrm" class="btn-launch pink">Use Existing Selected Model</button>
+      </div>
+
+      <!-- Choose New .VRM File -->
+      <div class="model-card" style="margin-top:14px;">
+        <div>
+          <h3 class="model-title">📂 Choose a New .VRM File</h3>
+          <p class="model-desc" style="margin-bottom:10px;">Select a VRoid Studio or custom <code>.vrm</code> model from your device storage. It will be saved in your browser DB for next time.</p>
+        </div>
+        <label for="custom-vrm-input" class="btn-launch secondary" style="display:block; text-align:center;">
+          Choose .VRM File &amp; Launch
+        </label>
+        <input type="file" id="custom-vrm-input" accept=".vrm" hidden />
+      </div>
+    </section>
+
+    <!-- PANE 2: INSTRUCTIONS OF USE -->
+    <section id="pane-guide" class="tab-pane">
+      <div class="info-card">
+        <h2>How to Use Hikari</h2>
+        <ol class="step-list">
+          <li><strong>Pick an Avatar:</strong> Select a preloaded character on the <em>Choose Avatar</em> tab, use your existing saved <code>.vrm</code> model, or choose a new <code>.vrm</code> file.</li>
+          <li><strong>Start Chatting Immediately:</strong> Tap the <strong>⌨️ keyboard</strong> icon to type or the <strong>🎤 microphone</strong> button to speak. AI replies work out of the box via Puter.js with no API key required.</li>
+          <li><strong>Optional Fast Groq Key:</strong> Open <strong>⚙️ Settings → 🤖 AI &amp; App</strong> if you want to plug in your own Groq API key for fast responses.</li>
+          <li><strong>Customize Voice &amp; Persona:</strong> Switch between Anime VITS character voices and Edge-TTS in <strong>⚙️ Settings → 🎙️ Voice</strong>, or edit her name and mood in <strong>✨ Persona</strong>.</li>
+          <li><strong>Camera &amp; Gestures:</strong> Drag to orbit the camera, pinch/scroll to zoom, tap <strong>Reset</strong> to center her, or open <strong>🎭 Gestures</strong> to trigger waves, stretches, and poses.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- PANE 3: SHORT POLICY OF USE -->
+    <section id="pane-policy" class="tab-pane">
+      <div class="info-card">
+        <h2>Short Policy &amp; Fair Use</h2>
+
+        <h3>1. Local-First Privacy</h3>
+        <p style="margin:0;">Your chat history, saved memories, persona settings, and uploaded <code>.vrm</code> files are stored locally inside your browser (IndexedDB &amp; localStorage). Nothing is saved to a central developer database.</p>
+
+        <h3>2. Third-Party AI &amp; Voice Services</h3>
+        <p style="margin:0;">When chatting or using cloud voices, your prompt text is sent to the active AI/TTS provider you selected (such as Puter.js, Groq, Hugging Face VITS, or Edge-TTS) solely to generate the reply and audio.</p>
+
+        <h3>3. Fair &amp; Responsible Use</h3>
+        <p style="margin:0;">Please use the app respectfully, avoid automated spam against free community voice mirrors, and only upload <code>.vrm</code> models you have the right to use. <em>(Full terms will be updated soon.)</em></p>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+    import { VRMStorage } from './js/core/vrm-storage.js';
+
+    // Matches your 4 models inside ./Models/ (you can rename the display names/tags anytime)
+    const PRELOADED_MODELS = [
+      {
+        id: 'hikari',
+        name: 'Hikari',
+        emoji: '🌸',
+        tag: 'Cheerful Companion • Default',
+        description: 'Warm, expressive everyday companion tuned for casual chat, anime reactions, and natural idle movements.',
+        vrmUrl: './Models/3823502503608482905.vrm',
+        vitsSpeaker: '特别周 Special Week (Umamusume)'
+      },
+      {
+        id: 'aria',
+        name: 'Aria',
+        emoji: '🌙',
+        tag: 'Calm & Thoughtful',
+        description: 'Gentle study and late-night conversation partner with a soft tone and relaxed posture.',
+        vrmUrl: './Models/4705834820915235427.vrm',
+        vitsSpeaker: '米浴 Rice Shower (Umamusume)'
+      },
+      {
+        id: 'sora',
+        name: 'Sora',
+        emoji: '⚡',
+        tag: 'Energetic & Playful',
+        description: 'High-energy anime idol vibe with lively expressions and upbeat reactions.',
+        vrmUrl: './Models/5798998195377315936.vrm',
+        vitsSpeaker: '东海帝王 Tokai Teio (Umamusume)'
+      },
+      {
+        id: 'mira',
+        name: 'Mira',
+        emoji: '✨',
+        tag: 'Curious & Sweet',
+        description: 'Bright, inquisitive companion who loves stories, music, and thoughtful questions.',
+        vrmUrl: './Models/8622788685404555712.vrm',
+        vitsSpeaker: '待兼诗歌剧 Matikanetannhauser (Umamusume)'
+      }
+    ];
+
+    // ========================================================
+    // FAST VRM FACE THUMBNAIL EXTRACTOR (GLB JSON + 3D FALLBACK)
+    // ========================================================
+    function extractEmbeddedThumbnailFromBuffer(arrayBuffer) {
+      const view = new DataView(arrayBuffer);
+      if (arrayBuffer.byteLength < 20) return null;
+
+      // GLB magic 'glTF' = 0x46546C67
+      if (view.getUint32(0, true) !== 0x46546C67) return null;
+
+      const jsonChunkLength = view.getUint32(12, true);
+      const jsonChunkType = view.getUint32(16, true);
+      if (jsonChunkType !== 0x4E4F534A) return null; // 'JSON'
+
+      const jsonBytes = new Uint8Array(arrayBuffer, 20, jsonChunkLength);
+      const gltf = JSON.parse(new TextDecoder('utf-8').decode(jsonBytes));
+
+      const binChunkOffset = 20 + jsonChunkLength;
+      if (binChunkOffset + 8 > arrayBuffer.byteLength) return null;
+      const binDataOffset = binChunkOffset + 8;
+
+      // Support VRM 1.0 (VRMC_vrm.meta.thumbnailImage) and VRM 0.x (VRM.meta.texture -> textures[idx].source)
+      let imageIndex = gltf.extensions?.VRMC_vrm?.meta?.thumbnailImage;
+      if (typeof imageIndex !== 'number') {
+        const texIndex = gltf.extensions?.VRM?.meta?.texture;
+        if (typeof texIndex === 'number' && gltf.textures?.[texIndex]) {
+          imageIndex = gltf.textures[texIndex].source;
+        }
+      }
+
+      if (typeof imageIndex !== 'number' || !gltf.images?.[imageIndex]) return null;
+
+      const imgDef = gltf.images[imageIndex];
+      if (typeof imgDef.bufferView !== 'number') return null;
+
+      const bv = gltf.bufferViews[imgDef.bufferView];
+      const byteOffset = binDataOffset + (bv.byteOffset || 0);
+      const byteLength = bv.byteLength;
+      if (byteOffset + byteLength > arrayBuffer.byteLength) return null;
+
+      const slice = new Uint8Array(arrayBuffer, byteOffset, byteLength);
+      const blob = new Blob([slice], { type: imgDef.mimeType || 'image/png' });
+      return {
+        url: URL.createObjectURL(blob),
+        metaName: gltf.extensions?.VRMC_vrm?.meta?.name || gltf.extensions?.VRM?.meta?.title || ''
+      };
+    }
+
+    // Fallback: Render a quick 240x240 headshot snapshot if a VRM has no embedded thumbnail
+    let snapshotQueue = Promise.resolve();
+    function renderFallbackHeadshot(vrmUrl) {
+      snapshotQueue = snapshotQueue.then(() => new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 240;
+        canvas.height = 240;
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        const scene = new THREE.Scene();
+        const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 1.35);
+        scene.add(hemi);
+        const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+        dir.position.set(1, 2, 2);
+        scene.add(dir);
+
+        const loader = new GLTFLoader();
+        loader.register((parser) => new VRMLoaderPlugin(parser));
+
+        loader.load(
+          vrmUrl,
+          (gltf) => {
+            const vrm = gltf.userData.vrm;
+            if (!vrm) {
+              renderer.dispose();
+              resolve(null);
+              return;
+            }
+            VRMUtils.rotateVRM0(vrm);
+            scene.add(vrm.scene);
+
+            const box = new THREE.Box3().setFromObject(vrm.scene);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const headY = box.min.y + size.y * 0.86;
+
+            const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 10);
+            cam.position.set(0, headY, Math.max(0.45, size.y * 0.42));
+            cam.lookAt(0, headY - size.y * 0.02, 0);
+
+            renderer.render(scene, cam);
+            const dataUrl = canvas.toDataURL('image/png');
+
+            VRMUtils.deepDispose(vrm.scene);
+            renderer.dispose();
+            resolve(dataUrl);
+          },
+          undefined,
+          () => {
+            renderer.dispose();
+            resolve(null);
+          }
+        );
+      }));
+      return snapshotQueue;
+    }
+
+    async function hydrateAvatarThumbnail(vrmUrl, containerEl) {
+      try {
+        const res = await fetch(vrmUrl);
+        if (!res.ok) return;
+        const buf = await res.arrayBuffer();
+        const extracted = extractEmbeddedThumbnailFromBuffer(buf);
+        if (extracted?.url) {
+          containerEl.innerHTML = `<img src="${extracted.url}" alt="Avatar face preview" />`;
+          return;
+        }
+      } catch {
+        // Fall through to 3D headshot fallback
+      }
+
+      const fallbackImg = await renderFallbackHeadshot(vrmUrl);
+      if (fallbackImg) {
+        containerEl.innerHTML = `<img src="${fallbackImg}" alt="Avatar face preview" />`;
+      }
+    }
+
+    // ========================================================
+    // RENDER CHARACTER CARDS & HANDLE NAVIGATION
+    // ========================================================
+    const vrmStorage = new VRMStorage();
+    const grid = document.getElementById('model-grid');
+
+    PRELOADED_MODELS.forEach((m) => {
+      const card = document.createElement('div');
+      card.className = 'model-card';
+      card.innerHTML = `
+        <div>
+          <div class="avatar-box">${m.emoji}</div>
+          <h3 class="model-title">${m.name}</h3>
+          <span class="model-tag">${m.tag}</span>
+          <p class="model-desc">${m.description}</p>
+        </div>
+        <button type="button" class="btn-launch">Talk with ${m.name}</button>
+      `;
+
+      const avatarBox = card.querySelector('.avatar-box');
+      hydrateAvatarThumbnail(m.vrmUrl, avatarBox);
+
+      card.querySelector('button').addEventListener('click', () => {
+        const params = new URLSearchParams({
+          vrm: m.vrmUrl,
+          name: m.name,
+          speaker: m.vitsSpeaker
+        });
+        window.location.href = `./app.html?${params.toString()}`;
+      });
+
+      grid.appendChild(card);
+    });
+
+    // Tab switcher
+    const tabs = document.querySelectorAll('.nav-tab');
+    const panes = document.querySelectorAll('.tab-pane');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        tabs.forEach((t) => t.classList.toggle('active', t === tab));
+        panes.forEach((p) => p.classList.toggle('active', p.id === tab.dataset.pane));
+      });
+    });
+
+    // Check VRMStorage on load & browser back-button (pageshow)
+    const savedVrmCard = document.getElementById('saved-vrm-card');
+    const savedVrmNameEl = document.getElementById('saved-vrm-name');
+    const savedVrmThumbEl = document.getElementById('saved-vrm-thumb');
+
+    async function refreshSavedModelCard() {
+      try {
+        const cached = await vrmStorage.loadCachedVRM();
+        if (cached) {
+          savedVrmNameEl.textContent = cached.name || 'Saved Avatar.vrm';
+          savedVrmCard.classList.remove('hidden');
+          await hydrateAvatarThumbnail(cached.url, savedVrmThumbEl);
+          if (cached.url) URL.revokeObjectURL(cached.url);
+        } else {
+          savedVrmCard.classList.add('hidden');
+        }
+      } catch {
+        savedVrmCard.classList.add('hidden');
+      }
+    }
+
+    refreshSavedModelCard();
+    window.addEventListener('pageshow', refreshSavedModelCard);
+
+    document.getElementById('btn-use-saved-vrm').addEventListener('click', () => {
+      window.location.href = './app.html?vrm=saved';
+    });
+
+    document.getElementById('custom-vrm-input').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (!file.name.toLowerCase().endsWith('.vrm')) {
+        alert('Please select a valid .vrm file.');
+        e.target.value = '';
+        return;
+      }
+
+      try {
+        await vrmStorage.saveVRMFile(file);
+        window.location.href = './app.html?vrm=saved';
+      } catch (err) {
+        alert(`Could not save VRM file: ${err.message}`);
+      }
+    });
+  </script>
+</body>
+</html>

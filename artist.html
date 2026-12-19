@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hikari — Artist Stage</title>
+  <link rel="stylesheet" href="./style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.min.js"
+      }
+    }
+  </script>
+
+  <style>
+    .stage-hud {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 14;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px 14px;
+      background: linear-gradient(to top, rgba(10, 12, 18, 0.72) 40%, rgba(10, 12, 18, 0));
+      pointer-events: none;
+    }
+
+    /* Collapsible Compact Stage Drawer */
+    .stage-drawer {
+      width: min(92vw, 420px);
+      background: rgba(16, 20, 30, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .drawer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .track-name {
+      flex: 1;
+      min-width: 0;
+      color: #f8fafc;
+      font-size: 0.74rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .style-select {
+      background: rgba(10, 14, 22, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      font-size: 0.72rem;
+      padding: 5px 9px;
+      border-radius: 999px;
+      outline: none;
+      max-width: 175px;
+    }
+
+    .seek-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"].seek-bar {
+      flex: 1;
+      accent-color: #38bdf8;
+      height: 4px;
+      cursor: pointer;
+    }
+
+    .track-time {
+      color: #94a3b8;
+      font-size: 0.68rem;
+      flex-shrink: 0;
+    }
+
+    .beat-meters {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.64rem;
+      color: #94a3b8;
+    }
+
+    .meter-track {
+      flex: 1;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.05s linear;
+    }
+
+    /* Minimal Floating Circular Stage Controls */
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      pointer-events: auto;
+    }
+
+    .stage-pill-btn {
+      appearance: none;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(18, 23, 34, 0.86);
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .stage-pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    .play-main {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: 1px solid rgba(56, 189, 248, 0.6);
+      background: #38bdf8;
+      color: #081018;
+      font-size: 1.2rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 22px rgba(56, 189, 248, 0.35);
+    }
+
+    .play-main:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Single Clean Top Bar -->
+  <header class="top-bar">
+    <div class="brand" style="max-width: 44vw;">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">Load .VRM & 🎵</span>
+      <span id="fps-badge" class="fps-badge">60 FPS</span>
+    </div>
+
+    <div class="actions">
+      <a href="./app.html" class="ui-btn" style="text-decoration:none;" title="Back to Chat">💬</a>
+      <button id="btn-day-night" class="ui-btn" title="Day / Night">☀️</button>
+      <button id="btn-cinematic-cam" class="ui-btn" title="Toggle Cinematic Concert Camera">🎥</button>
+      <button id="btn-reset-cam" class="ui-btn" title="Center Camera">Reset</button>
+
+      <label for="music-upload" class="ui-btn" style="border-color:rgba(245,158,11,0.55); color:#fde68a;">
+        🎵 Music
+      </label>
+      <input type="file" id="music-upload" accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.wav,.ogg" hidden />
+
+      <label for="vrm-upload" class="ui-btn primary-btn">.VRM</label>
+      <input type="file" id="vrm-upload" accept=".vrm" hidden />
+
+      <label for="backup-vrm-upload" class="ui-btn" title="Add Backup Dancer VRM (Auto-removes if FPS drops)">+👯</label>
+      <input type="file" id="backup-vrm-upload" accept=".vrm" multiple hidden />
+
+      <button id="btn-clear-backup" class="ui-btn hidden" title="Remove Backup Dancers">🧹</button>
+    </div>
+  </header>
+
+  <!-- Bottom Minimal Floating Controls -->
+  <section class="stage-hud">
+    <!-- Collapsible Drawer (Hidden by default so full body & feet are unobstructed) -->
+    <div id="stage-drawer" class="stage-drawer hidden">
+      <div class="drawer-top">
+        <span id="track-name" class="track-name">No track loaded</span>
+        <select id="dance-style" class="style-select" title="24 8-Count Dance Routines">
+          <option value="auto">Auto (All 24 Routines)</option>
+          <optgroup label="Idol & J-Pop">
+            <option value="umaIdol">1. Uma Idol 8-Count</option>
+            <option value="umaGallop">2. Uma Victory Gallop</option>
+            <option value="starlightV">3. Starlight V-Formation</option>
+            <option value="heartBeat">4. Heart & Cheek Idol</option>
+            <option value="ribbonTwirl">5. Ribbon Twirl & Bow</option>
+            <option value="kawaiiHop">6. Kawaii Bunny Hop</option>
+          </optgroup>
+          <optgroup label="Point, Wave & Hands">
+            <option value="fingerPoint">7. 1-2-3-4 Finger Point</option>
+            <option value="waveCascade">8. Arm Wave Cascade</option>
+            <option value="clockwork">9. Pop-Lock Clockwork</option>
+            <option value="cameraFrame">10. Snapshot & Peace Pose</option>
+            <option value="haloCrown">11. Halo & Crown Flair</option>
+            <option value="wingSpread">12. Angel Wing Spread</option>
+          </optgroup>
+          <optgroup label="Groove, Step & Shuffle">
+            <option value="sideGroove">13. Side-Step & Hip Snap</option>
+            <option value="crossStep">14. Crisp Cross-Step</option>
+            <option value="boxStep">15. Jazz Box Step</option>
+            <option value="runningMan">16. Shuffle Running-Man</option>
+            <option value="hipFigure8">17. Figure-8 Hip Groove</option>
+            <option value="discoPoint">18. Retro Disco Diagonal</option>
+          </optgroup>
+          <optgroup label="Concert Chorus & High-Energy">
+            <option value="chorusDrop">19. Concert Chorus Drop</option>
+            <option value="fistPump">20. Arena Fist Pump</option>
+            <option value="jumpTwist">21. 60s Jump Twist</option>
+            <option value="heroFinale">22. Grand Finale Pose</option>
+            <option value="energeticSkip">23. Stage Skip & Clap</option>
+            <option value="coolCross">24. Cool Cross-Arm Bounce</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="seek-row">
+        <input type="range" id="seek-bar" class="seek-bar" min="0" max="100" value="0" step="0.1" disabled />
+        <span id="track-time" class="track-time">0:00 / 0:00</span>
+      </div>
+
+      <div class="beat-meters">
+        <span>Bass</span>
+        <div class="meter-track"><div id="meter-bass" class="meter-fill" style="background:#38bdf8;"></div></div>
+        <span>Vocal</span>
+        <div class="meter-track"><div id="meter-mid" class="meter-fill" style="background:#f59e0b;"></div></div>
+        <span>High</span>
+        <div class="meter-track"><div id="meter-high" class="meter-fill" style="background:#a855f7;"></div></div>
+      </div>
+    </div>
+
+    <!-- Minimal Floating Call-Style Bar -->
+    <div class="stage-controls">
+      <button type="button" id="btn-mode-toggle" class="stage-pill-btn" title="Switch Dance / Sing Mode">
+        💃 Dance
+      </button>
+
+      <button type="button" id="btn-play-pause" class="play-main" disabled title="Play / Pause">
+        ▶
+      </button>
+
+      <button type="button" id="btn-toggle-drawer" class="call-btn" title="Track & Choreography Options">
+        🎛️
+      </button>
+    </div>
+  </section>
+
+  <!-- Loading Overlay -->
+  <div id="loader-overlay" class="overlay hidden">
+    <div class="loader-card">
+      <div class="spinner" id="loader-spinner"></div>
+      <p id="loader-message">Loading VRM Model...</p>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <button id="btn-close-error" class="ui-btn hidden">Close</button>
+    </div>
+  </div>
+
+  <audio id="stage-audio" preload="metadata"></audio>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+    import { LightingController } from './js/core/lighting.js';
+    import { RoomEnvironment } from './js/core/scene.js';
+    import { PerformanceManager } from './js/core/performance.js';
+    import { ExpressionController } from './js/character/expressions.js';
+    import { ArtistPerformer } from './js/character/artist-performer.js';
+    import { VRMStorage } from './js/core/vrm-storage.js';
+
+    const container = document.getElementById('canvas-container');
+    const vrmInput = document.getElementById('vrm-upload');
+    const backupVrmInput = document.getElementById('backup-vrm-upload');
+    const btnClearBackup = document.getElementById('btn-clear-backup');
+    const musicInput = document.getElementById('music-upload');
+    const stageAudio = document.getElementById('stage-audio');
+    const btnPlayPause = document.getElementById('btn-play-pause');
+    const btnModeToggle = document.getElementById('btn-mode-toggle');
+    const btnToggleDrawer = document.getElementById('btn-toggle-drawer');
+    const stageDrawer = document.getElementById('stage-drawer');
+
+    const seekBar = document.getElementById('seek-bar');
+    const trackNameEl = document.getElementById('track-name');
+    const trackTimeEl = document.getElementById('track-time');
+    const danceStyleSelect = document.getElementById('dance-style');
+
+    const meterBass = document.getElementById('meter-bass');
+    const meterMid = document.getElementById('meter-mid');
+    const meterHigh = document.getElementById('meter-high');
+
+    const btnDayNight = document.getElementById('btn-day-night');
+    const btnCinematicCam = document.getElementById('btn-cinematic-cam');
+    const btnResetCam = document.getElementById('btn-reset-cam');
+    const statusDot = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const fpsBadge = document.getElementById('fps-badge');
+
+    const loaderOverlay = document.getElementById('loader-overlay');
+    const loaderSpinner = document.getElementById('loader-spinner');
+    const loaderMessage = document.getElementById('loader-message');
+    const progressFill = document.getElementById('progress-fill');
+    const btnCloseError = document.getElementById('btn-close-error');
+    const vrmStorage = new VRMStorage();
+
+    const ROOM_MODE_KEY = 'hikari_dark_studio_mode_v1';
+    let isDarkStudio = localStorage.getItem(ROOM_MODE_KEY) === 'true';
+
+    let currentVRM = null;
+    let performer = null;
+    let currentVrmUrl = null;
+    let currentAudioUrl = null;
+    let currentMode = 'dance';
+    let isDrawerOpen = false;
+    let characterMetrics = { height: 1.5, eyeHeight: 1.25, chestHeight: 0.9 };
+    const clock = new THREE.Clock();
+
+    // Backup dancers array: [{ vrm, performer, shadow, slotX, slotZ }]
+    const backupDancers = [];
+    const MAX_BACKUP_DANCERS = 2; // Left & Right stage wings
+    let lowFpsSeconds = 0;
+
+    // Scene & Renderer (Matches app.html crisp MToon colors & dark studio contrast)
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(isDarkStudio ? 0x050608 : 0xdbeafe);
+    scene.fog = isDarkStudio ? null : new THREE.Fog(0xdbeafe, 7, 18);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 30);
+    const defaultCamPos = new THREE.Vector3(0, 1.25, 3.0);
+    const defaultTarget = new THREE.Vector3(0, 0.9, 0);
+    camera.position.copy(defaultCamPos);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(defaultTarget);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 0.8;
+    controls.maxDistance = 5.5;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.update();
+
+    const lightingController = new LightingController(scene);
+    const roomEnv = new RoomEnvironment(scene);
+    const perfManager = new PerformanceManager({ renderer, camera, lightingController, fpsBadgeEl: fpsBadge });
+    lightingController.registerMaterials({
+      windowMaterial: roomEnv.windowMaterial,
+      lampBulbMaterial: roomEnv.lampBulbMaterial
+    });
+
+    const contactShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.32, 24),
+      new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.22 })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.004;
+    scene.add(contactShadow);
+
+    if (isDarkStudio) {
+      if (roomEnv?.group) roomEnv.group.visible = false;
+      else if (roomEnv?.roomGroup) roomEnv.roomGroup.visible = false;
+      else {
+        scene.children.forEach((child) => {
+          if (child !== currentVRM?.scene && child !== contactShadow && !child.isLight) {
+            child.visible = false;
+          }
+        });
+      }
+      contactShadow.visible = false;
+    }
+
+    // VRM Loading
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.register((parser) => new VRMLoaderPlugin(parser));
+
+    function focusCamera() {
+      const zDist = backupDancers.length > 0 ? characterMetrics.height * 2.35 : characterMetrics.height * 2.05;
+      controls.target.set(0, characterMetrics.chestHeight, 0);
+      camera.position.set(0, characterMetrics.eyeHeight, zDist);
+      controls.update();
+    }
+
+    // ==========================================
+    // CINEMATIC CONCERT CAMERA DIRECTOR
+    // ==========================================
+    class CinematicCameraDirector {
+      constructor(camera, controls) {
+        this.camera = camera;
+        this.controls = controls;
+        this.enabled = false;
+        this.shotIndex = 0;
+        this.shotTimer = 0;
+        this.lastCount8 = -1;
+        this.desiredPos = new THREE.Vector3();
+        this.desiredTarget = new THREE.Vector3();
+        this.smoothTarget = new THREE.Vector3(0, 0.9, 0);
+      }
+
+      toggle() {
+        this.setEnabled(!this.enabled);
+        return this.enabled;
+      }
+
+      setEnabled(active) {
+        this.enabled = Boolean(active);
+        this.controls.enabled = !this.enabled;
+        if (btnCinematicCam) {
+          btnCinematicCam.classList.toggle('toggle-active', this.enabled);
+        }
+
+        if (this.enabled) {
+          this.shotIndex = 0;
+          this.shotTimer = 0;
+          this.smoothTarget.copy(this.controls.target);
+        } else {
+          focusCamera();
+        }
+      }
+
+      nextShot() {
+        this.shotIndex = (this.shotIndex + 1) % 7;
+        this.shotTimer = 0;
+      }
+
+      update(delta, performer, vrm, metrics, hasBackups) {
+        if (!this.enabled) return;
+
+        this.shotTimer += delta;
+        const t = this.shotTimer;
+        const h = metrics.height || 1.5;
+        const eyeY = metrics.eyeHeight || 1.25;
+        const chestY = metrics.chestHeight || 0.9;
+        const charX = vrm ? vrm.scene.position.x : 0;
+        const charZ = vrm ? vrm.scene.position.z : 0;
+        const groupScale = hasBackups ? 1.2 : 1.0;
+
+        if (performer && performer.isPlaying) {
+          if (performer.count8 !== this.lastCount8) {
+            this.lastCount8 = performer.count8;
+            if (performer.count8 === 1 || performer.count8 === 5) {
+              this.nextShot();
+            }
+          }
+        } else if (this.shotTimer > 4.5) {
+          this.nextShot();
+        }
+
+        let lerpSpeed = 4.2;
+        switch (this.shotIndex) {
+          case 0: // Full-Body Stage Sweep
+            this.desiredPos.set(charX + Math.sin(t * 0.65) * 0.95, eyeY * 0.95, charZ + h * 2.05 * groupScale);
+            this.desiredTarget.set(charX, chestY, charZ);
+            break;
+          case 1: // Idol Upper-Body Close-Up
+            this.desiredPos.set(charX - 0.22 + t * 0.08, eyeY * 1.02, charZ + h * 1.05);
+            this.desiredTarget.set(charX, eyeY * 0.96, charZ);
+            lerpSpeed = 8.5;
+            break;
+          case 2: // Low-Angle Hero Orbit
+            this.desiredPos.set(charX + Math.cos(t * 0.8) * 1.1, h * 0.36, charZ + h * 1.75 * groupScale);
+            this.desiredTarget.set(charX, chestY * 1.08, charZ);
+            break;
+          case 3: // Diagonal Dolly-In
+            this.desiredPos.set(charX + 0.65 - t * 0.12, eyeY * 0.92, charZ + h * (1.85 - t * 0.15) * groupScale);
+            this.desiredTarget.set(charX, chestY * 1.05, charZ);
+            break;
+          case 4: // Right-Side Stage Profile Glide
+            this.desiredPos.set(charX - 1.05, eyeY * 0.88, charZ + h * 1.55 * groupScale);
+            this.desiredTarget.set(charX, chestY, charZ);
+            lerpSpeed = 7.5;
+            break;
+          case 5: // High Stage Crane Shot
+            this.desiredPos.set(charX + Math.sin(t * 0.5) * 0.6, h * 1.48, charZ + h * 1.85 * groupScale);
+            this.desiredTarget.set(charX, chestY * 0.92, charZ);
+            break;
+          default: // Wide Center Stage Finale
+            this.desiredPos.set(charX * 0.5, eyeY, charZ + h * 2.25 * groupScale);
+            this.desiredTarget.set(charX * 0.5, chestY, charZ);
+            break;
+        }
+
+        const beatShake = performer && performer.isPlaying ? performer.beatPulse * 0.018 : 0;
+        this.desiredPos.y += Math.sin(t * 28) * beatShake;
+
+        const alpha = 1 - Math.exp(-lerpSpeed * delta);
+        this.camera.position.lerp(this.desiredPos, alpha);
+        this.smoothTarget.lerp(this.desiredTarget, alpha);
+        this.camera.lookAt(this.smoothTarget);
+      }
+    }
+
+    const cinematicCam = new CinematicCameraDirector(camera, controls);
+
+    if (btnCinematicCam) {
+      btnCinematicCam.addEventListener('click', () => {
+        cinematicCam.toggle();
+      });
+    }
+
+    btnResetCam.addEventListener('click', () => {
+      if (cinematicCam.enabled) {
+        cinematicCam.setEnabled(false);
+      } else {
+        focusCamera();
+      }
+    });
+
+    // ==========================================
+    // BACKUP DANCER MANAGEMENT + FPS LAG GUARD
+    // ==========================================
+    function clearBackupDancers(reason = '') {
+      while (backupDancers.length > 0) {
+        const d = backupDancers.pop();
+        scene.remove(d.vrm.scene);
+        scene.remove(d.shadow);
+        VRMUtils.deepDispose(d.vrm.scene);
+      }
+      lowFpsSeconds = 0;
+      btnClearBackup.classList.add('hidden');
+      if (!cinematicCam.enabled && currentVRM) {
+        focusCamera();
+      }
+      if (reason) {
+        statusText.textContent = reason;
+      }
+    }
+
+    function addBackupDancer(file) {
+      if (!currentVRM) {
+        statusText.textContent = 'Load main .VRM first';
+        return;
+      }
+      if (backupDancers.length >= MAX_BACKUP_DANCERS) {
+        statusText.textContent = 'Max 2 backup dancers';
+        return;
+      }
+
+      const url = URL.createObjectURL(file);
+      const slotIndex = backupDancers.length;
+      const slotX = slotIndex === 0 ? -0.82 : 0.82;
+      const slotZ = -0.35;
+
+      statusText.textContent = `Adding ${file.name.replace(/\.vrm$/i, '')}...`;
+
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          URL.revokeObjectURL(url);
+          const vrm = gltf.userData.vrm;
+          if (!vrm) return;
+
+          VRMUtils.removeUnnecessaryVertices(gltf.scene);
+          VRMUtils.removeUnnecessaryJoints(gltf.scene);
+          VRMUtils.rotateVRM0(vrm);
+
+          const box = new THREE.Box3().setFromObject(vrm.scene);
+          vrm.scene.position.set(slotX, -box.min.y, slotZ);
+          scene.add(vrm.scene);
+
+          const shadow = new THREE.Mesh(
+            new THREE.CircleGeometry(0.28, 20),
+            new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.18 })
+          );
+          shadow.rotation.x = -Math.PI / 2;
+          shadow.position.set(slotX, 0.004, slotZ);
+          if (isDarkStudio) shadow.visible = false;
+          scene.add(shadow);
+
+          const exprCtrl = new ExpressionController(vrm);
+          exprCtrl.setEmotion('happy', 0.55);
+          const dancerPerformer = new ArtistPerformer(vrm, exprCtrl);
+          dancerPerformer.setMode('dance');
+          dancerPerformer.setDanceStyle(danceStyleSelect.value);
+
+          if (performer) {
+            dancerPerformer.bpm = performer.bpm;
+            dancerPerformer.beatDuration = performer.beatDuration;
+            dancerPerformer.beatPhase = performer.beatPhase;
+            dancerPerformer.count8 = performer.count8;
+            dancerPerformer.activeRoutine = performer.activeRoutine;
+            dancerPerformer.setPlaying(performer.isPlaying);
+          }
+
+          backupDancers.push({ vrm, performer: dancerPerformer, shadow, slotX, slotZ });
+          btnClearBackup.classList.remove('hidden');
+          lowFpsSeconds = 0;
+
+          if (!cinematicCam.enabled) {
+            focusCamera();
+          }
+          statusText.textContent = `${backupDancers.length + 1} VRMs on stage`;
+        },
+        undefined,
+        () => URL.revokeObjectURL(url)
+      );
+    }
+
+    backupVrmInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files.slice(0, MAX_BACKUP_DANCERS - backupDancers.length)) {
+        addBackupDancer(f);
+      }
+      backupVrmInput.value = '';
+    });
+
+    btnClearBackup.addEventListener('click', () => {
+      clearBackupDancers('Main VRM solo');
+    });
+
+    // ==========================================
+    // MAIN VRM LOADER
+    // ==========================================
+    function loadVRM(url, fileName) {
+      loaderOverlay.classList.remove('hidden');
+      loaderSpinner.classList.remove('hidden');
+      btnCloseError.classList.add('hidden');
+      loaderMessage.textContent = `Loading ${fileName}...`;
+      progressFill.style.width = '15%';
+
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          const vrm = gltf.userData.vrm;
+          if (!vrm) {
+            loaderSpinner.classList.add('hidden');
+            btnCloseError.classList.remove('hidden');
+            loaderMessage.textContent = 'Invalid .VRM file.';
+            return;
+          }
+
+          if (currentVRM) {
+            scene.remove(currentVRM.scene);
+            VRMUtils.deepDispose(currentVRM.scene);
+          }
+
+          VRMUtils.removeUnnecessaryVertices(gltf.scene);
+          VRMUtils.removeUnnecessaryJoints(gltf.scene);
+          VRMUtils.rotateVRM0(vrm);
+
+          const box = new THREE.Box3().setFromObject(vrm.scene);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          vrm.scene.position.set(0, -box.min.y, 0);
+
+          const height = Math.max(size.y, 0.8);
+          characterMetrics = { height, eyeHeight: height * 0.8, chestHeight: height * 0.56 };
+
+          currentVRM = vrm;
+          scene.add(vrm.scene);
+          focusCamera();
+
+          const exprCtrl = new ExpressionController(vrm);
+          exprCtrl.setEmotion('happy', 0.55);
+          performer = new ArtistPerformer(vrm, exprCtrl);
+          performer.setMode(currentMode);
+          performer.setDanceStyle(danceStyleSelect.value);
+
+          if (!stageAudio.paused) {
+            performer.attachAudioElement(stageAudio);
+            performer.setPlaying(true);
+          }
+
+          statusText.textContent = fileName.replace(/\.vrm$/i, '');
+          statusDot.classList.add('ready');
+          loaderOverlay.classList.add('hidden');
+        },
+        (prog) => {
+          if (prog.total > 0) {
+            progressFill.style.width = `${Math.min(95, Math.round((prog.loaded / prog.total) * 100))}%`;
+          }
+        },
+        (err) => {
+          loaderSpinner.classList.add('hidden');
+          btnCloseError.classList.remove('hidden');
+          loaderMessage.textContent = `VRM Error: ${err.message}`;
+        }
+      );
+    }
+
+    vrmInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      vrmStorage.saveVRMFile(file).catch(console.warn);
+      if (currentVrmUrl) URL.revokeObjectURL(currentVrmUrl);
+      currentVrmUrl = URL.createObjectURL(file);
+      loadVRM(currentVrmUrl, file.name);
+      vrmInput.value = '';
+    });
+
+    // Auto-load predefined VRM from URL (?vrm=...) or restore cached user-uploaded VRM
+    const startupParams = new URLSearchParams(window.location.search);
+    const presetVrmUrl = startupParams.get('vrm');
+    const presetName = startupParams.get('name');
+
+    if (presetVrmUrl && presetVrmUrl !== 'saved') {
+      loadVRM(presetVrmUrl, presetName || 'Character.vrm');
+    } else {
+      vrmStorage.loadCachedVRM().then((cached) => {
+        if (cached) {
+          currentVrmUrl = cached.url;
+          loadVRM(cached.url, cached.name);
+        }
+      }).catch(console.warn);
+    }
+
+    // Music Upload (.mp3 or .mp4 audio-only)
+    musicInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = URL.createObjectURL(file);
+
+      stageAudio.src = currentAudioUrl;
+      trackNameEl.textContent = file.name;
+      btnPlayPause.disabled = false;
+      seekBar.disabled = false;
+
+      if (performer) {
+        performer.attachAudioElement(stageAudio);
+      }
+
+      try {
+        await stageAudio.play();
+      } catch (err) {
+        console.warn('Autoplay blocked, tap Play:', err);
+      }
+      musicInput.value = '';
+    });
+
+    btnPlayPause.addEventListener('click', async () => {
+      if (!stageAudio.src) return;
+      if (stageAudio.paused) {
+        if (performer) performer.attachAudioElement(stageAudio);
+        await stageAudio.play();
+      } else {
+        stageAudio.pause();
+      }
+    });
+
+    stageAudio.addEventListener('play', () => {
+      btnPlayPause.textContent = '⏸';
+      if (performer) {
+        performer.attachAudioElement(stageAudio);
+        performer.setPlaying(true);
+      }
+    });
+
+    stageAudio.addEventListener('pause', () => {
+      btnPlayPause.textContent = '▶';
+      if (performer) performer.setPlaying(false);
+    });
+
+    stageAudio.addEventListener('ended', () => {
+      btnPlayPause.textContent = '▶';
+      if (performer) performer.setPlaying(false);
+      if (backupDancers.length > 0) {
+        clearBackupDancers('Performance finished');
+      }
+    });
+
+    function formatTime(sec) {
+      if (!Number.isFinite(sec)) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    stageAudio.addEventListener('timeupdate', () => {
+      if (stageAudio.duration) {
+        seekBar.value = (stageAudio.currentTime / stageAudio.duration) * 100;
+        trackTimeEl.textContent = `${formatTime(stageAudio.currentTime)} / ${formatTime(stageAudio.duration)}`;
+      }
+    });
+
+    seekBar.addEventListener('input', () => {
+      if (stageAudio.duration) {
+        stageAudio.currentTime = (Number(seekBar.value) / 100) * stageAudio.duration;
+      }
+    });
+
+    // Single Pill Toggle for Dance / Sing Mode
+    btnModeToggle.addEventListener('click', () => {
+      currentMode = currentMode === 'dance' ? 'sing' : 'dance';
+      btnModeToggle.textContent = currentMode === 'dance' ? '💃 Dance' : '🎤 Sing';
+      danceStyleSelect.disabled = currentMode === 'sing';
+      if (performer) performer.setMode(currentMode);
+    });
+
+    // Toggle Compact Drawer
+    btnToggleDrawer.addEventListener('click', () => {
+      isDrawerOpen = !isDrawerOpen;
+      stageDrawer.classList.toggle('hidden', !isDrawerOpen);
+      btnToggleDrawer.classList.toggle('active-toggle', isDrawerOpen);
+    });
+
+    danceStyleSelect.addEventListener('change', () => {
+      if (performer) performer.setDanceStyle(danceStyleSelect.value);
+    });
+
+    btnDayNight.addEventListener('click', () => {
+      const isNight = lightingController.toggleDayNight();
+      btnDayNight.textContent = isNight ? '🌙' : '☀️';
+      if (isDarkStudio) {
+        scene.background = new THREE.Color(0x050608);
+        scene.fog = null;
+      }
+    });
+
+    btnCloseError.addEventListener('click', () => loaderOverlay.classList.add('hidden'));
+    window.addEventListener('resize', () => perfManager.onResize());
+
+    // Render Loop
+    function animate(nowMs = performance.now()) {
+      requestAnimationFrame(animate);
+      if (!perfManager.shouldRenderFrame(nowMs)) return;
+
+      const delta = Math.min(clock.getDelta(), 0.1);
+      perfManager.tick(delta);
+
+      if (!isDarkStudio) {
+        lightingController.update(delta);
+      }
+
+      if (performer && currentVRM) {
+        performer.update(delta);
+        if (!isDarkStudio) {
+          contactShadow.position.x = currentVRM.scene.position.x;
+          contactShadow.position.z = currentVRM.scene.position.z;
+        }
+
+        // Update & sync backup dancers with main performer
+        if (backupDancers.length > 0) {
+          for (const d of backupDancers) {
+            d.performer.isPlaying = performer.isPlaying;
+            d.performer.bpm = performer.bpm;
+            d.performer.beatDuration = performer.beatDuration;
+            d.performer.beatPhase = performer.beatPhase;
+            d.performer.count8 = performer.count8;
+            d.performer.activeRoutine = performer.activeRoutine;
+            d.performer.beatPulse = performer.beatPulse;
+            d.performer.bass = performer.bass;
+            d.performer.mid = performer.mid;
+            d.performer.high = performer.high;
+
+            d.performer.update(delta);
+
+            d.vrm.scene.position.x += d.slotX;
+            d.vrm.scene.position.z += d.slotZ;
+            if (!isDarkStudio) {
+              d.shadow.position.x = d.vrm.scene.position.x;
+              d.shadow.position.z = d.vrm.scene.position.z;
+            }
+          }
+
+          // FPS Lag Guard: auto-unload backup VRMs if FPS stays below 38 for >1.5s
+          const currentFps = delta > 0 ? 1 / delta : 60;
+          if (currentFps < 38) {
+            lowFpsSeconds += delta;
+            if (lowFpsSeconds > 1.5) {
+              clearBackupDancers('Auto-removed backup VRM to keep smooth FPS');
+            }
+          } else {
+            lowFpsSeconds = Math.max(0, lowFpsSeconds - delta * 0.5);
+          }
+        }
+
+        if (isDrawerOpen) {
+          meterBass.style.width = `${Math.round(performer.bass * 100)}%`;
+          meterMid.style.width = `${Math.round(performer.mid * 100)}%`;
+          meterHigh.style.width = `${Math.round(performer.high * 100)}%`;
+        }
+
+        if (performer.isPlaying) {
+          statusText.textContent = performer.mode === 'sing'
+            ? `🎤 ${performer.bpm} BPM`
+            : `💃 ${performer.count8}/8 • ${performer.activeRoutine}`;
+        }
+      }
+
+      if (cinematicCam.enabled) {
+        cinematicCam.update(delta, performer, currentVRM, characterMetrics, backupDancers.length > 0);
+      } else {
+        controls.update();
+      }
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>

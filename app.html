@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hikari — 3D AI Companion</title>
+  <link rel="stylesheet" href="./style.css" />
+
+   <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.min.js",
+        "@pixiv/three-vrm-animation": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm-animation@3.3.3/lib/three-vrm-animation.module.min.js"
+      }
+    }
+  </script>
+
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Clean Top HUD: FPS on Left, Battery + Settings on Right -->
+  <header class="top-bar">
+    <div class="status-line">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="status-text">Online</span>
+      <span class="divider">|</span>
+      <span id="fps-badge" class="fps-badge" title="Tap for draw calls & triangles">60 FPS</span>
+    </div>
+
+    <div class="top-right-icons">
+      <div class="battery-pill" id="battery-pill" title="Device Battery">
+        <span class="battery-icon">🔋</span>
+        <span id="battery-level">--%</span>
+      </div>
+      <button id="btn-settings" class="icon-btn" title="AI, Voice, Graphics & Memory Settings">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Right-Side Single Collapsible Dropdown Rail -->
+  <div class="right-rail">
+    <button type="button" id="btn-right-menu" class="rail-toggle-btn" title="Open Tools & Stage">
+      ☰
+    </button>
+
+    <div id="right-dropdown" class="right-dropdown hidden">
+      <a href="./artist.html" class="rail-item" style="text-decoration:none;" title="Open Music & Dance Stage">
+        <span class="rail-ico">🎵</span>
+        <span>Stage</span>
+      </a>
+      <a href="./index.html" class="rail-item" style="text-decoration:none;" title="Back to Avatar Selection">
+        <span class="rail-ico">🏠</span>
+        <span>Avatars</span>
+      </a>
+      <button type="button" id="btn-toggle-room" class="rail-item" title="Switch Dark Studio / Cozy Room">
+        <span class="rail-ico" id="room-mode-ico">🌑</span>
+        <span id="room-mode-label">Dark Theme</span>
+      </button>
+      <button type="button" id="btn-day-night" class="rail-item" title="Toggle Day / Night Lighting">
+        <span class="rail-ico">☀️</span>
+        <span>Light</span>
+      </button>
+      <button type="button" id="btn-auto-idle" class="rail-item toggle-active hidden" title="Toggle Autonomous Idle">
+        <span class="rail-ico">✨</span>
+        <span>Auto</span>
+      </button>
+      <button type="button" id="btn-reset-cam" class="rail-item" title="Focus Camera on Character">
+        <span class="rail-ico">📷</span>
+        <span>Reset</span>
+      </button>
+      <label for="vrm-upload" class="rail-item" title="Load custom .VRM">
+        <span class="rail-ico">📂</span>
+        <span>.VRM</span>
+      </label>
+      <input type="file" id="vrm-upload" accept=".vrm" hidden />
+    </div>
+  </div>
+
+
+
+  <!-- Centered Floating Subtitle Overlay -->
+  <div id="speech-bubble" class="speech-bubble hidden">
+    <p id="speech-text"></p>
+    <span id="speech-meta" class="speech-meta"></span>
+  </div>
+
+  <!-- Bottom Minimal Call Dock + Expandable Keyboard/History Drawer -->
+  <section id="chat-panel" class="chat-panel">
+    
+    <!-- Expandable Chat History & Text Input -->
+    <div id="chat-drawer" class="chat-drawer hidden">
+      <div id="chat-messages" class="chat-messages"></div>
+      <form id="chat-form" class="chat-form">
+        <input
+          type="text"
+          id="chat-input"
+          placeholder="Message Hikari..."
+          autocomplete="off"
+        />
+        <button type="submit" id="btn-send" class="ui-btn primary-btn">Send</button>
+      </form>
+    </div>
+
+    <!-- Expandable Gesture Pills -->
+    <div id="control-dock" class="control-dock hidden">
+           <div id="action-bar" class="pill-row">
+        <button class="action-pill" data-action="wave">Wave</button>
+        <button class="action-pill" data-action="goodbye">Goodbye</button>
+        <button class="action-pill" data-action="bow">Bow</button>
+        <button class="action-pill" data-action="bowAdapted">Bow 2</button>
+        <button class="action-pill" data-action="clapping">Clap</button>
+        <button class="action-pill" data-action="jump">Jump</button>
+        <button class="action-pill" data-action="peace">Peace</button>
+        <button class="action-pill" data-action="pose">Model Pose</button>
+        <button class="action-pill" data-action="spin">Spin</button>
+        <button class="action-pill" data-action="shoot">Shoot</button>
+        <button class="action-pill" data-action="showBody">Full Body</button>
+        <button class="action-pill" data-action="think">Think</button>
+        <button class="action-pill" data-action="blush">Blush</button>
+        <button class="action-pill" data-action="bashful">Bashful</button>
+        <button class="action-pill" data-action="angry">Angry</button>
+        <button class="action-pill" data-action="armsCrossed">Arms Crossed</button>
+        <button class="action-pill" data-action="relax">Relax</button>
+        <button class="action-pill" data-action="sleepy">Sleepy</button>
+        <button class="action-pill" data-action="stretch">Stretch</button>
+        <button class="action-pill" data-action="yawn">Yawn</button>
+        <button class="action-pill" data-action="hairPlay">Hair Play</button>
+        <button class="action-pill" data-action="nod">Nod</button>
+        <button class="action-pill" data-action="walk">Walk</button>
+        <button class="action-pill" data-action="sit">Sit</button>
+        <button class="action-pill" data-action="stand">Stand</button>
+      </div>
+
+    </div>
+      <!-- Live Listening / Speaking Pill with Audio Graph -->
+  <div id="call-state-pill" class="call-state-pill">
+    <span class="state-pulse" id="state-pulse"></span>
+    <span id="call-state-label">Load a .VRM to start</span>
+    <div id="audio-waveform" class="audio-waveform hidden" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+
+
+    <!-- Floating Circular Call Controls -->
+    <div class="call-controls">
+      <button type="button" id="btn-toggle-chat" class="call-btn" title="Type Message & History">⌨️</button>
+      <button type="button" id="btn-mic" class="call-btn mic-main" title="Tap to Speak">🎤</button>
+      <button type="button" id="btn-toggle-actions" class="call-btn" title="Character Gestures">🎭</button>
+      <button type="button" id="btn-toggle-room" class="call-btn" title="Switch Dark Studio / Cozy Room">🌑</button
+      <button type="button" id="btn-stop-speak" class="call-btn danger-call hidden" title="Interrupt Speaking">⏹️</button>
+    </div>
+
+  </section>
+
+  <!-- Tabbed Settings Modal -->
+  <div id="settings-modal" class="overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Settings</h3>
+        <button id="btn-close-settings" class="ui-btn">✕</button>
+      </div>
+
+      <!-- Category Navigation Bar -->
+      <div class="settings-tabs" role="tablist">
+        <button type="button" class="settings-tab active" data-tab="tab-ai">🤖 AI & App</button>
+        <button type="button" class="settings-tab" data-tab="tab-voice">🎙️ Voice</button>
+        <button type="button" class="settings-tab" data-tab="tab-persona">✨ Persona</button>
+        <button type="button" class="settings-tab" data-tab="tab-memory">🧠 Memory</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- TAB 1: AI & APP -->
+        <div id="tab-ai" class="settings-pane active">
+          <label class="field">
+            <span>Optional Groq API Key (Leave blank for Free Puter.js AI)</span>
+            <div style="display:flex; gap:6px;">
+              <input type="password" id="set-groq-key" placeholder="Blank = Puter.js (No Key) • or paste gsk_..." autocomplete="off" />
+              <button type="button" id="btn-refresh-models" class="ui-btn" style="flex-shrink:0;">Load Models</button>
+            </div>
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span>AI Model</span>
+              <select id="set-groq-model">
+                <option value="gpt-4o-mini">gpt-4o-mini (Puter Default)</option>
+                <option value="gpt-4.1-mini">gpt-4.1-mini (Puter)</option>
+                <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (Groq)</option>
+                <option value="openai/gpt-oss-20b">openai/gpt-oss-20b (Groq)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Graphics Quality</span>
+              <select id="set-quality">
+                <option value="low">Low (30 FPS • Battery)</option>
+                <option value="medium" selected>Medium (Balanced)</option>
+                <option value="high">High (Sharp Retina)</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Optional Chat Proxy URL</span>
+            <input type="url" id="set-backend-url" placeholder="Leave blank to use Puter.js or Groq directly" />
+          </label>
+        </div>
+
+        <!-- TAB 2: VOICE & LIP-SYNC -->
+        <div id="tab-voice" class="settings-pane">
+          <div style="display:flex; align-items:center; justify-content:space-between;">
+            <span class="section-label">Voice Output & Lip-Sync</span>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.78rem; color:var(--text-main);">
+              <input type="checkbox" id="set-voice-enabled" checked />
+              Auto-Speak
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Voice Engine</span>
+              <select id="set-voice-engine">
+                <option value="vits" selected>Anime VITS (Edge Fallback)</option>
+                <option value="vits-only">Anime VITS Only</option>
+                <option value="edge">Edge-TTS Cloud (Fast)</option>
+                <option value="device">Web Speech (Offline)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>VITS Primary Mirror</span>
+              <select id="set-vits-mirror">
+                <option value="Plachta/VITS-Umamusume-voice-synthesizer">Mirror 1: Plachta</option>
+                <option value="JohnSmith9982/VITS-Umamusume-voice-synthesizer">Mirror 2: JohnSmith9982</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Search Anime Character Voice</span>
+            <input type="text" id="set-vits-search" placeholder="Filter (e.g. Special Week, Matikane, Tokai, Paimon)..." autocomplete="off" />
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Anime Character Voice</span>
+              <select id="set-vits-speaker">
+                <option value="特别周 Special Week (Umamusume)">特别周 Special Week (Umamusume)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>VITS Speed (<span id="set-vits-speed-val">1.05x</span>)</span>
+              <input type="range" id="set-vits-speed" min="0.6" max="1.6" step="0.05" value="1.05" style="margin-top:6px;" />
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Edge-TTS Voice (Fast / Fallback)</span>
+              <select id="set-edge-voice">
+                <option value="auto">Auto (EN Maisie / JP Nanami)</option>
+                <option value="en-US-JennyNeural">Jenny (Anime Heroine EN)</option>
+                <option value="en-US-AnaNeural">Ana (Youthful Anime EN)</option>
+                <option value="en-GB-MaisieNeural">Maisie (British Anime EN)</option>
+                <option value="ja-JP-NanamiNeural">Nanami (Japanese Anime)</option>
+                <option value="en-US-AvaMultilingualNeural">Ava (Bilingual EN/JP)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Edge-TTS Endpoint URL</span>
+              <input type="url" id="set-edge-tts-url" value="https://hikari-tts.onrender.com/api/tts.php" />
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 3: PERSONA -->
+        <div id="tab-persona" class="settings-pane">
+          <div class="field-row">
+            <label class="field">
+              <span>Companion Name</span>
+              <input type="text" id="set-char-name" placeholder="Hikari" />
+            </label>
+            <label class="field">
+              <span>Your Name</span>
+              <input type="text" id="set-user-name" placeholder="Friend" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Personality Traits</span>
+            <input type="text" id="set-personality" />
+          </label>
+
+          <label class="field">
+            <span>Speaking Style</span>
+            <input type="text" id="set-style" />
+          </label>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Baseline Mood</span>
+              <select id="set-mood">
+                <option value="cheerful">Cheerful</option>
+                <option value="calm">Calm</option>
+                <option value="playful">Playful</option>
+                <option value="shy">Shy</option>
+                <option value="curious">Curious</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Formality</span>
+              <select id="set-formality">
+                <option value="casual">Casual</option>
+                <option value="polite">Polite</option>
+                <option value="formal">Formal</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 4: MEMORY -->
+        <div id="tab-memory" class="settings-pane">
+          <span class="section-label">Saved Memories (IndexedDB)</span>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="set-new-memory" placeholder="Add a fact (e.g., I love sci-fi anime)" />
+            <button type="button" id="btn-add-memory" class="ui-btn" style="flex-shrink:0;">Add</button>
+          </div>
+          <div id="memory-list" class="memory-list" style="max-height:220px;"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-clear-chat" class="ui-btn danger-btn">Clear Chat</button>
+        <button id="btn-save-settings" class="ui-btn primary-btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading & Error Overlay -->
+  <div id="loader-overlay" class="overlay hidden">
+    <div class="loader-card">
+      <div class="spinner" id="loader-spinner"></div>
+      <p id="loader-message">Loading VRM Model...</p>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <button id="btn-close-error" class="ui-btn hidden">Close</button>
+    </div>
+  </div>
+
+  <script src="https://js.puter.com/v2/"></script>
+    <script>
+    // Right-side single dropdown toggle
+    const btnRightMenu = document.getElementById('btn-right-menu');
+    const rightDropdown = document.getElementById('right-dropdown');
+    if (btnRightMenu && rightDropdown) {
+      btnRightMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = rightDropdown.classList.toggle('hidden');
+        btnRightMenu.textContent = isHidden ? '☰' : '✕';
+      });
+      document.addEventListener('click', (e) => {
+        if (!rightDropdown.contains(e.target) && e.target !== btnRightMenu) {
+          rightDropdown.classList.add('hidden');
+          btnRightMenu.textContent = '☰';
+        }
+      });
+    }
+
+    // Live HTML Battery Status (falls back cleanly if unsupported)
+    const batteryLevelEl = document.getElementById('battery-level');
+    if (navigator.getBattery && batteryLevelEl) {
+      navigator.getBattery().then((battery) => {
+        const updateBattery = () => {
+          const pct = Math.round(battery.level * 100);
+          batteryLevelEl.textContent = `${pct}%${battery.charging ? '⚡' : ''}`;
+        };
+        updateBattery();
+        battery.addEventListener('levelchange', updateBattery);
+        battery.addEventListener('chargingchange', updateBattery);
+      }).catch(() => {
+        batteryLevelEl.textContent = '100%';
+      });
+    } else if (batteryLevelEl) {
+      batteryLevelEl.textContent = '100%';
+    }
+  </script>
+
+  <script type="module" src="./main.js?v=15"></script>
+</body>
+</html>
